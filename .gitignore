@@ -1,0 +1,31 @@
+# Terraform : binaires des providers, état local et variables sensibles
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+
+# Ansible : inventaire local et fichiers temporaires
+exercice-1/ansible/hosts
+*.retry
+
+# Sécurité : clés SSH, identifiants AWS, variables d'environnement
+*.pem
+*.key
+*_key
+*credentials*.csv
+.env
+
+# IDE : JetBrains (IntelliJ, WebStorm, PyCharm, etc.)
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# IDE : VS Code
+.vscode/
+*.code-workspace
