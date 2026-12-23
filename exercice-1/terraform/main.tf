@@ -15,10 +15,10 @@ provider "aws" {
   profile = "lab-oc"
 }
 
-# Récupération de l'AMI Ubuntu 24.04 la plus récente pour la région spécifiée
+# Retrieve the latest Ubuntu 24.04 AMI for the specified region
 data "aws_ami" "ubuntu" {
   most_recent = true
-  owners      = ["099720109477"] # Identifiant officiel de Canonical (éditeur d'Ubuntu)
+  owners      = ["099720109477"] # Official Canonical (Ubuntu publisher) ID
 
   filter {
     name   = "name"
@@ -31,7 +31,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# Création d'une paire de clés SSH pour l'accès aux instances EC2
+# Create an SSH key pair for EC2 instance access
 resource "aws_key_pair" "lab_key" {
   key_name   = "oc-p5-lab-key"
   public_key = file(pathexpand("~/.ssh/aws_lab_p5.pub"))
@@ -39,15 +39,15 @@ resource "aws_key_pair" "lab_key" {
 
 variable "my_ip_cidr" {
   type        = string
-  description = "Ton IP publique au format x.x.x.x/32 pour restreindre SSH"
+  description = "Your public IP in x.x.x.x/32 format to restrict SSH"
 }
 
 resource "aws_security_group" "web_sg" {
   name        = "oc-p5-web-sg"
-  description = "Autorise SSH depuis mon IP et HTTP public"
+  description = "Allow SSH from my IP and public HTTP"
 
   ingress {
-    description = "SSH restreint"
+    description = "Restricted SSH"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
@@ -55,7 +55,7 @@ resource "aws_security_group" "web_sg" {
   }
 
   ingress {
-    description = "HTTP pour Angular via Nginx"
+    description = "HTTP for Angular via Nginx"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
@@ -63,7 +63,7 @@ resource "aws_security_group" "web_sg" {
   }
 
   egress {
-    description = "Sortie libre pour apt/npm/git"
+    description = "Allow outbound traffic for apt/npm/git"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
