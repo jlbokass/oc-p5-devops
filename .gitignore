@@ -1,4 +1,4 @@
-# Terraform : binaires des providers, état local et variables sensibles
+# Terraform: provider binaries, local state, and sensitive variables
 **/.terraform/
 *.tfstate
 *.tfstate.*
@@ -8,17 +8,29 @@ crash.log
 crash.*.log
 override.tf
 override.tf.json
+*.tfplan
+*.plan
 
-# Ansible : inventaire local et fichiers temporaires
+# Ansible: local inventory and temporary files
 exercice-1/ansible/hosts
 *.retry
+vault-password*
+.vault_pass*
 
-# Sécurité : clés SSH, identifiants AWS, variables d'environnement
+# Security: SSH keys, AWS credentials, and environment variables
 *.pem
 *.key
 *_key
+id_rsa
+id_ecdsa
+id_ed25519
+id_dsa
+*.ppk
 *credentials*.csv
 .env
+.env.*
+!.env.example
+.aws/
 
 # IDE : JetBrains (IntelliJ, WebStorm, PyCharm, etc.)
 .idea/
@@ -29,3 +41,6 @@ exercice-1/ansible/hosts
 # IDE : VS Code
 .vscode/
 *.code-workspace
+
+# macOS
+.DS_Store

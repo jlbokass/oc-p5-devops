@@ -1,0 +1,54 @@
+---
+- name: Deploy the web server on the AWS VM
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Install Nginx (and update the apt cache)
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Ensure Nginx is started and enabled at boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Ensure git is installed
+      ansible.builtin.apt:
+        name: git
+        state: present
+
+    - name: Clone DevOps-4091 repository to temp folder
+      ansible.builtin.git:
+        repo: https://github.com/jlbokass/DevOps-4091.git
+        dest: /tmp/devops-4091
+        version: main
+        force: true
+
+    - name: Copy compiled Angular files to Nginx web root
+      ansible.builtin.copy:
+        src: /tmp/devops-4091/Exercice_1/ansible/app/olympic-games-starter
+        dest: /var/www/html/
+        remote_src: true
+        owner: www-data
+        group: www-data
+        mode: "0644"
+        directory_mode: "0755"
+
+
+    - name: Configure Nginx to serve the Angular app
+      ansible.builtin.copy:
+        src: /tmp/devops-4091/Exercice_1/ansible/nginx/app.conf
+        dest: /etc/nginx/sites-available/default
+        remote_src: true
+        mode: "0644"
+      notify: Restart nginx
+
+  handlers:
+    - name: Restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
