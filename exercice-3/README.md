@@ -1,6 +1,6 @@
 # Exercise 3 – High Availability and Load Balancing with HAProxy
 
-This exercise deploys a high-availability web architecture on **AWS EC2** using **Terraform** and **HAProxy**. A single load balancer sits in front of two identical `nginxdemos/hello` web server instances, distributes HTTP traffic in round-robin mode, monitors backend health, and automatically routes around failures.
+This exercise demonstrates backend failover on **AWS EC2** using **Terraform** and **HAProxy**. A single load balancer sits in front of two identical `nginxdemos/hello` web server instances, distributes HTTP traffic in round-robin mode, monitors backend health, and automatically routes around failures.
 
 ## Architecture
 
@@ -12,6 +12,8 @@ This exercise deploys a high-availability web architecture on **AWS EC2** using 
   - Outbound traffic allowed for package installation and Docker image pulls
 - **Region & Profile**: `eu-north-1` (Stockholm) using AWS CLI profile `lab-oc`
 - **SSH Key**: managed outside Terraform (`~/.ssh/oc-p5-key` / `aws_key_pair.lab_key`)
+
+All three instances share the public HTTP rule. For this lab, test through the proxy URL. A single proxy cannot tolerate a proxy outage.
 
 ## Folder Structure
 
@@ -41,12 +43,13 @@ chmod 600 ~/.ssh/oc-p5-key
 
 ### 1. Provision Infrastructure with Terraform
 
+Run these commands from the repository root. Review the plan before confirming the apply step.
+
 ```bash
-cd exercice-3/aws
-terraform init
-MY_IP="$(curl -s [https://checkip.amazonaws.com](https://checkip.amazonaws.com))/32"
-terraform plan -var="my_ip_cidr=${MY_IP}"
-terraform apply -var="my_ip_cidr=${MY_IP}"
+make exo3-init
+make exo3-plan
+make exo3-apply
+make exo3-output
 ```
 
 Terraform outputs:
@@ -90,31 +93,35 @@ sudo systemctl status haproxy --no-pager
 
 ### 3. Verify Load Balancing & Failover
 
-Check round-robin distribution (note the non-breaking space `&nbsp;` in `nginxdemos/hello` HTML):
+Back on your local machine, from the repository root, check round-robin distribution (note the non-breaking space `&nbsp;` in `nginxdemos/hello` HTML):
 
 ```bash
+url="$(terraform -chdir=exercice-3/aws output -raw haproxy_http)"
 for i in {1..4}; do
-  curl -s http://<HAPROXY_PUBLIC_DNS> | grep -iE "Server&nbsp;name"
+  curl -fsS "$url" | grep -iE "Server&nbsp;name"
   echo "---"
 done
 ```
 
 Expected behavior:
 - **Normal operation**: responses alternate between the two container hostnames.
-- **Failover test**: stop the container on `oc-p5-web-0` (`sudo docker stop <CONTAINER_ID>`). After ~6 seconds, all requests are routed to `oc-p5-web-1` with no HTTP errors.
+- **Failover test**: stop the container on `oc-p5-web-0` (`sudo docker stop <CONTAINER_ID>`). Once HAProxy marks the backend down, verify that only `oc-p5-web-1` responds. Requests may fail during detection.
 - **Recovery test**: restart the container (`sudo docker start <CONTAINER_ID>`). After ~4 seconds, HAProxy automatically brings `oc-p5-web-0` back into rotation.
 
 ### 4. Retrieve Deliverable (`haproxy.cfg`)
 
+From the repository root, save a local copy. Review it before replacing the reference configuration in `exercice-3/aws/`.
+
 ```bash
+url="$(terraform -chdir=exercice-3/aws output -raw haproxy_http)"
 scp -i ~/.ssh/oc-p5-key -o IdentitiesOnly=yes \
-  ubuntu@<HAPROXY_PUBLIC_DNS>:/etc/haproxy/haproxy.cfg ./haproxy.cfg
+  "ubuntu@${url#http://}:/etc/haproxy/haproxy.cfg" ./haproxy.cfg
 ```
 
 ### 5. Clean Up AWS Resources
 
 ```bash
-terraform destroy -var="my_ip_cidr=$(curl -s [https://checkip.amazonaws.com](https://checkip.amazonaws.com))/32"
+make exo3-destroy
 ```
 
 ## Naming & Security Alignment
