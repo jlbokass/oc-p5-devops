@@ -12,7 +12,7 @@ Three independent AWS labs explore how to deploy a web application, investigate 
 
 ## Before you deploy
 
-Run the commands below from the repository root in the same shell. The [Makefile](Makefile) provides optional shortcuts for repeat runs.
+Start each lab from the repository root. Run one command at a time. The [Makefile](Makefile) is optional.
 
 - Install Git, curl, OpenSSH, Terraform 1.6+, AWS CLI and Ansible.
 - Configure the AWS profile `lab-oc` used by the Terraform providers. The labs assume a default VPC and subnets with public connectivity.
@@ -21,47 +21,71 @@ Run the commands below from the repository root in the same shell. The [Makefile
 
 ```bash
 aws sts get-caller-identity --profile lab-oc
-curl -4fsS --max-time 10 https://checkip.amazonaws.com
+curl -4 https://checkip.amazonaws.com
 ```
 
-Check the account and IPv4 address. Replace the example below with your own address. Terraform reads `TF_VAR_my_ip_cidr` as the input variable `my_ip_cidr`. The `/32` limits the rule to one address.
+Check the AWS account. When Terraform asks for `my_ip_cidr`, enter your public IPv4 address followed by `/32`. For example, if curl returns `192.0.2.10`, enter `192.0.2.10/32`.
 
-```bash
-export TF_VAR_my_ip_cidr="192.0.2.10/32"
-```
-
-**AWS resources can incur charges.** Run each step separately. Check formatting, initialize the provider, validate the configuration and review the plan. Each apply computes a fresh plan and asks for confirmation.
+**AWS resources can incur charges.** Review the changes in `terraform plan` before running `terraform apply`.
 
 ## 1. Deploy Angular with Ansible
 
-```bash
-terraform -chdir=exercice-1/terraform fmt -check
-terraform -chdir=exercice-1/terraform init
-terraform -chdir=exercice-1/terraform validate
-terraform -chdir=exercice-1/terraform plan
-terraform -chdir=exercice-1/terraform apply
-terraform -chdir=exercice-1/terraform output
-```
-
-Copy [hosts.example](exercice-1/ansible/hosts.example) to `exercice-1/ansible/hosts`. Replace `<PUBLIC_IP>` with the Terraform `public_ip` output and check the SSH key path.
+From the repository root, open the Terraform directory and check the configuration.
 
 ```bash
-ansible all -i exercice-1/ansible/hosts -m ping
-ansible-playbook -i exercice-1/ansible/hosts exercice-1/ansible/deploy.yml
-curl -I "http://$(terraform -chdir=exercice-1/terraform output -raw public_ip)/"
+cd exercice-1/terraform
+terraform fmt
+terraform init
+terraform validate
+terraform plan
 ```
 
-Look for `pong`, then open the URL in a browser and confirm the Angular app loads. Run `ansible-playbook -i exercice-1/ansible/hosts exercice-1/ansible/deploy.yml` again with unchanged sources and inspect the play recap for unexpected changes.
+If the plan matches the resources you expect, create them. Use `show` to inspect the state and `output` to find the server IP.
+
+```bash
+terraform apply
+terraform show
+terraform output
+```
+
+Switch to the Ansible directory. On your first run, create the inventory from the example.
+
+```bash
+cd ../ansible
+cp -i hosts.example hosts
+```
+
+Edit `hosts`. Replace `<PUBLIC_IP>` with the value of `public_ip` and check the SSH key path.
+
+```bash
+ansible all -i hosts -m ping
+```
+
+Once you see `pong`, deploy the application.
+
+```bash
+ansible-playbook -i hosts deploy.yml
+```
+
+Open the server IP over HTTP in your browser. Check that Angular loads. Run the playbook again and check whether the recap shows `changed=0`.
 
 ## 2. Explore Nginx traffic in Kibana
 
+From the repository root, prepare the OpenSearch domain and the Logstash server.
+
 ```bash
-terraform -chdir=exercice-2/aws fmt -check
-terraform -chdir=exercice-2/aws init
-terraform -chdir=exercice-2/aws validate
-terraform -chdir=exercice-2/aws plan
-terraform -chdir=exercice-2/aws apply
-terraform -chdir=exercice-2/aws output
+cd exercice-2/aws
+terraform fmt
+terraform init
+terraform validate
+terraform plan
+```
+
+Review the plan, then create the resources and display their addresses.
+
+```bash
+terraform apply
+terraform output
 ```
 
 The apply step creates the infrastructure. Install Logstash separately on the EC2 host identified by `logstash_public_ip`.
@@ -75,48 +99,30 @@ The apply step creates the infrastructure. Install Logstash separately on the EC
 
 ## 3. Test backend failover
 
-```bash
-terraform -chdir=exercice-3/aws fmt -check
-terraform -chdir=exercice-3/aws init
-terraform -chdir=exercice-3/aws validate
-terraform -chdir=exercice-3/aws plan
-terraform -chdir=exercice-3/aws apply
-terraform -chdir=exercice-3/aws output
-```
-
-Terraform installs HAProxy and starts the web containers. Follow the [configuration and failover guide](exercice-3/README.md#2-configure-haproxy) to set the current private IPs, validate the configuration and test recovery. The IPs in the saved configuration belong to a previous deployment.
+Start with the [HAProxy walkthrough](exercice-3/README.md#1-provision-infrastructure-with-terraform). It covers the three EC2 instances, proxy configuration and recovery test.
 
 Verify that requests alternate between backends, then stop one container. Once HAProxy marks it down, only the healthy backend should respond. Restart the container and check that both return to rotation. The single HAProxy instance remains a point of failure.
 
 ## Clean up
 
-Save your evidence first. Run **only the destroy command for the lab you want to remove** and review Terraform’s confirmation prompt.
+Save your evidence before removing any resources. From the repository root, choose the directory for the lab you want to remove.
 
-| Lab | Cleanup command |
+| Lab | Command |
 | --- | --- |
-| Angular | `terraform -chdir=exercice-1/terraform destroy` |
-| Log analysis | `terraform -chdir=exercice-2/aws destroy` |
-| HAProxy | `terraform -chdir=exercice-3/aws destroy` |
+| Angular | `cd exercice-1/terraform` |
+| Log analysis | `cd exercice-2/aws` |
+| HAProxy | `cd exercice-3/aws` |
 
-Check both regions if you used all three labs.
-
-```bash
-for region in eu-west-3 eu-north-1; do
-  echo "$region"
-  aws opensearch list-domain-names --profile lab-oc --region "$region"
-  aws ec2 describe-instances --profile lab-oc --region "$region" --query 'Reservations[].Instances[].[InstanceId,State.Name]'
-  aws ec2 describe-volumes --profile lab-oc --region "$region" --query 'Volumes[].[VolumeId,State]'
-  aws ec2 describe-addresses --profile lab-oc --region "$region" --query 'Addresses[].PublicIp'
-done
-```
-
-This inventory covers four resource types. To review account-wide costs by service and region for the current UTC month, use Cost Explorer. The end date is exclusive, so use tomorrow to include today. The first date command for tomorrow works on macOS and the fallback works on Linux.
+Check which resources Terraform tracks in that directory.
 
 ```bash
-start=$(date -u +%Y-%m-01)
-end=$(date -u -v+1d +%F 2>/dev/null || date -u -d tomorrow +%F)
-aws ce get-cost-and-usage --profile lab-oc --region us-east-1 \
-  --time-period "Start=$start,End=$end" --granularity MONTHLY \
-  --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE Type=DIMENSION,Key=REGION \
-  --query 'ResultsByTime[0].Groups[].[Keys[0],Keys[1],Metrics.UnblendedCost.Amount]' --output table
+terraform state list
 ```
+
+When you are ready to remove them, run the command below and review the list before confirming.
+
+```bash
+terraform destroy
+```
+
+In the AWS console, check Paris for labs 1 and 2 and Stockholm for lab 3. Check EC2 instances, volumes, Elastic IPs and OpenSearch domains. Review costs in Cost Explorer.

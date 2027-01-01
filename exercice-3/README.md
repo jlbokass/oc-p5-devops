@@ -43,15 +43,22 @@ chmod 600 ~/.ssh/oc-p5-key
 
 ### 1. Provision Infrastructure with Terraform
 
-From the repository root, [check your AWS account and set TF_VAR_my_ip_cidr](../README.md#before-you-deploy). Review the plan before confirming the apply step.
+Start at the repository root. [Check your AWS account and public IPv4 address](../README.md#before-you-deploy). Enter your address followed by `/32` when Terraform asks for `my_ip_cidr`.
 
 ```bash
-terraform -chdir=exercice-3/aws fmt -check
-terraform -chdir=exercice-3/aws init
-terraform -chdir=exercice-3/aws validate
-terraform -chdir=exercice-3/aws plan
-terraform -chdir=exercice-3/aws apply
-terraform -chdir=exercice-3/aws output
+cd exercice-3/aws
+terraform fmt
+terraform init
+terraform validate
+terraform plan
+```
+
+Check that the plan includes one proxy and two web servers. Then run each command separately.
+
+```bash
+terraform apply
+terraform show
+terraform output
 ```
 
 Terraform outputs:
@@ -95,15 +102,7 @@ sudo systemctl status haproxy --no-pager
 
 ### 3. Verify Load Balancing & Failover
 
-Back on your local machine, from the repository root, check round-robin distribution (note the non-breaking space `&nbsp;` in `nginxdemos/hello` HTML):
-
-```bash
-url="$(terraform -chdir=exercice-3/aws output -raw haproxy_http)"
-for i in {1..4}; do
-  curl -fsS "$url" | grep -iE "Server&nbsp;name"
-  echo "---"
-done
-```
+Open the URL from `haproxy_http` in your browser. Refresh several times and watch the server name change.
 
 Expected behavior:
 - **Normal operation**: responses alternate between the two container hostnames.
@@ -112,18 +111,20 @@ Expected behavior:
 
 ### 4. Retrieve Deliverable (`haproxy.cfg`)
 
-From the repository root, save a local copy. Review it before replacing the reference configuration in `exercice-3/aws/`.
+In a local terminal, go to the repository root. Replace `PROXY_HOST` with the hostname from `haproxy_http`, leaving out `http://`.
 
 ```bash
-url="$(terraform -chdir=exercice-3/aws output -raw haproxy_http)"
-scp -i ~/.ssh/oc-p5-key -o IdentitiesOnly=yes \
-  "ubuntu@${url#http://}:/etc/haproxy/haproxy.cfg" ./haproxy.cfg
+scp -i ~/.ssh/oc-p5-key ubuntu@PROXY_HOST:/etc/haproxy/haproxy.cfg ./haproxy.cfg
 ```
+
+Review the downloaded file before replacing the reference copy in `exercice-3/aws/`.
 
 ### 5. Clean Up AWS Resources
 
+In your local Terraform terminal, check that you are in `exercice-3/aws`. Review the resources before confirming deletion.
+
 ```bash
-terraform -chdir=exercice-3/aws destroy
+terraform destroy
 ```
 
 ## Naming & Security Alignment
