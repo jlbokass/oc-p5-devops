@@ -43,13 +43,15 @@ chmod 600 ~/.ssh/oc-p5-key
 
 ### 1. Provision Infrastructure with Terraform
 
-Run these commands from the repository root. Review the plan before confirming the apply step.
+From the repository root, [check your AWS account and set TF_VAR_my_ip_cidr](../README.md#before-you-deploy). Review the plan before confirming the apply step.
 
 ```bash
-make exo3-init
-make exo3-plan
-make exo3-apply
-make exo3-output
+terraform -chdir=exercice-3/aws fmt -check
+terraform -chdir=exercice-3/aws init
+terraform -chdir=exercice-3/aws validate
+terraform -chdir=exercice-3/aws plan
+terraform -chdir=exercice-3/aws apply
+terraform -chdir=exercice-3/aws output
 ```
 
 Terraform outputs:
@@ -121,7 +123,7 @@ scp -i ~/.ssh/oc-p5-key -o IdentitiesOnly=yes \
 ### 5. Clean Up AWS Resources
 
 ```bash
-make exo3-destroy
+terraform -chdir=exercice-3/aws destroy
 ```
 
 ## Naming & Security Alignment
