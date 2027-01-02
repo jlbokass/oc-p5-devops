@@ -12,46 +12,80 @@ Three independent AWS labs explore how to deploy a web application, investigate 
 
 ## Before you deploy
 
-Run [Makefile](Makefile) commands from the repository root. Start with `make help` to explore the targets without AWS credentials.
+Start each lab from the repository root. Run one command at a time. The [Makefile](Makefile) is optional.
 
-- Install GNU Make, Git, curl, OpenSSH, Terraform 1.6+, AWS CLI and Ansible.
+- Install Git, curl, OpenSSH, Terraform 1.6+, AWS CLI and Ansible.
 - Configure the AWS profile `lab-oc` used by the Terraform providers. The labs assume a default VPC and subnets with public connectivity.
 - Use matching private and public SSH keys. Labs 1 and 2 expect `~/.ssh/aws_lab_p5` and its `.pub` file. Lab 3 uses `~/.ssh/oc-p5-key` and its `.pub` file.
 - Keep private keys, local inventories and Terraform state out of Git. Retain the state locally until cleanup.
 
 ```bash
-make check-env
+aws sts get-caller-identity --profile lab-oc
+curl -4 https://checkip.amazonaws.com
 ```
 
-Check the AWS account and public IPv4 address shown. Make detects the address for SSH access. If needed, supply your own IPv4 CIDR with `MY_IP` on both plan and apply.
+Check the AWS account. When Terraform asks for `my_ip_cidr`, enter your public IPv4 address followed by `/32`. For example, if curl returns `192.0.2.10`, enter `192.0.2.10/32`.
 
-**AWS resources can incur charges.** Each `init` target checks formatting, initializes Terraform and validates the configuration. Review the plan before applying. Each apply computes a fresh plan and asks for confirmation.
+**AWS resources can incur charges.** Review the changes in `terraform plan` before running `terraform apply`.
 
 ## 1. Deploy Angular with Ansible
 
-```bash
-make exo1-init
-make exo1-plan
-make exo1-apply
-```
-
-Copy [hosts.example](exercice-1/ansible/hosts.example) to `exercice-1/ansible/hosts`. Replace `<PUBLIC_IP>` with the Terraform `public_ip` output and check the SSH key path.
+From the repository root, open the Terraform directory and check the configuration.
 
 ```bash
-make exo1-ping
-make exo1-deploy
-curl -I "http://$(terraform -chdir=exercice-1/terraform output -raw public_ip)/"
+cd exercice-1/terraform
+terraform fmt
+terraform init
+terraform validate
+terraform plan
 ```
 
-Look for `pong`, then open the URL in a browser and confirm the Angular app loads. Run `make exo1-deploy` again with unchanged sources and inspect the play recap for unexpected changes.
+If the plan matches the resources you expect, create them. Use `show` to inspect the state and `output` to find the server IP.
+
+```bash
+terraform apply
+terraform show
+terraform output
+```
+
+Switch to the Ansible directory. On your first run, create the inventory from the example.
+
+```bash
+cd ../ansible
+cp -i hosts.example hosts
+```
+
+Edit `hosts`. Replace `<PUBLIC_IP>` with the value of `public_ip` and check the SSH key path.
+
+```bash
+ansible all -i hosts -m ping
+```
+
+Once you see `pong`, deploy the application.
+
+```bash
+ansible-playbook -i hosts deploy.yml
+```
+
+Open the server IP over HTTP in your browser. Check that Angular loads. Run the playbook again and check whether the recap shows `changed=0`.
 
 ## 2. Explore Nginx traffic in Kibana
 
+From the repository root, prepare the OpenSearch domain and the Logstash server.
+
 ```bash
-make exo2-init
-make exo2-plan
-make exo2-apply
-terraform -chdir=exercice-2/aws output
+cd exercice-2/aws
+terraform fmt
+terraform init
+terraform validate
+terraform plan
+```
+
+Review the plan, then create the resources and display their addresses.
+
+```bash
+terraform apply
+terraform output
 ```
 
 The apply step creates the infrastructure. Install Logstash separately on the EC2 host identified by `logstash_public_ip`.
@@ -65,32 +99,30 @@ The apply step creates the infrastructure. Install Logstash separately on the EC
 
 ## 3. Test backend failover
 
-```bash
-make exo3-init
-make exo3-plan
-make exo3-apply
-make exo3-output
-```
-
-Terraform installs HAProxy and starts the web containers. Follow the [configuration and failover guide](exercice-3/README.md#2-configure-haproxy) to set the current private IPs, validate the configuration and test recovery. The IPs in the saved configuration belong to a previous deployment.
+Start with the [HAProxy walkthrough](exercice-3/README.md#1-provision-infrastructure-with-terraform). It covers the three EC2 instances, proxy configuration and recovery test.
 
 Verify that requests alternate between backends, then stop one container. Once HAProxy marks it down, only the healthy backend should respond. Restart the container and check that both return to rotation. The single HAProxy instance remains a point of failure.
 
 ## Clean up
 
-Save your evidence first. Run **only the destroy target for the lab you want to remove** and review Terraform’s confirmation prompt.
+Save your evidence before removing any resources. From the repository root, choose the directory for the lab you want to remove.
 
-| Lab | Cleanup command |
+| Lab | Command |
 | --- | --- |
-| Angular | `make exo1-destroy` |
-| Log analysis | `make exo2-destroy` |
-| HAProxy | `make exo3-destroy` |
+| Angular | `cd exercice-1/terraform` |
+| Log analysis | `cd exercice-2/aws` |
+| HAProxy | `cd exercice-3/aws` |
 
-Check both regions if you used all three labs.
+Check which resources Terraform tracks in that directory.
 
 ```bash
-make aws-check AWS_REGION=eu-west-3
-make aws-check AWS_REGION=eu-north-1
+terraform state list
 ```
 
-These checks list OpenSearch domains, EC2 instances, EBS volumes and Elastic IPs in one region at a time. They cannot establish a zero balance. The current `make aws-costs` query uses a fixed December 2026 date range.
+When you are ready to remove them, run the command below and review the list before confirming.
+
+```bash
+terraform destroy
+```
+
+In the AWS console, check Paris for labs 1 and 2 and Stockholm for lab 3. Check EC2 instances, volumes, Elastic IPs and OpenSearch domains. Review costs in Cost Explorer.
